@@ -1,0 +1,68 @@
+import { describe, it, expect } from 'vitest';
+import { categorizar, REGRAS_PADRAO, sugerirRepasses, idPar, CATEGORIAS_PADRAO } from '../src/categorias.js';
+import { resumir } from '../src/resumo.js';
+import { periodosSalario, periodosCalendario } from '../src/periodo.js';
+
+const L = (data, valor, contraparte = '', tipo = 'Pix enviado', extra = {}) => ({ data, valor, contraparte, tipo, saldo: 0, chave: `${data}|${valor}|${contraparte}`, ...extra });
+
+describe('regras de categoria', () => {
+  it('casa palavra na contraparte sem acento e sem maiúscula', () => {
+    expect(categorizar(L('2026-01-01', -10, 'FARMÁCIA Central'), REGRAS_PADRAO)).toBe('Farmácia');
+    expect(categorizar(L('2026-01-01', -10, 'iFood *Pedido'), REGRAS_PADRAO)).toBe('Comer fora');
+  });
+  it('casa pelo tipo (salário, poupança, rendimento)', () => {
+    expect(categorizar(L('2026-01-05', 2000, 'Empresa', 'Liquido de vencimento'), REGRAS_PADRAO)).toBe('Salário');
+    expect(categorizar(L('2026-01-05', 200, '', 'Resg poup automatico'), REGRAS_PADRAO)).toBe('Poupança');
+    expect(categorizar(L('2026-01-05', 0.4, '', 'Remuneracao aplicacao automatica'), REGRAS_PADRAO)).toBe('Rendimentos');
+  });
+  it('cai em Outros quando nada bate', () => {
+    expect(categorizar(L('2026-01-01', -10, 'Fulano de Tal'), REGRAS_PADRAO)).toBe('Outros');
+  });
+  it('regra da pessoa vem antes das padrão', () => {
+    const regras = [{ palavra: 'loja x', categoria: 'Beleza' }, ...REGRAS_PADRAO];
+    expect(categorizar(L('2026-01-01', -10, 'Loja X Mercado'), regras)).toBe('Beleza');
+  });
+});
+
+describe('repasses', () => {
+  it('sugere recebido + enviado parecidos no mesmo dia ou no seguinte', () => {
+    const a = L('2026-01-10', 150, 'Carla');
+    const b = L('2026-01-11', -149, 'Ana');
+    const c = L('2026-01-15', -150, 'Outro');
+    const pares = sugerirRepasses([a, b, c]);
+    expect(pares).toHaveLength(1);
+    expect(pares[0].enviado).toBe(b);
+  });
+  it('ignora diferença acima de 5% e datas distantes', () => {
+    expect(sugerirRepasses([L('2026-01-10', 100), L('2026-01-10', -94)])).toHaveLength(0);
+    expect(sugerirRepasses([L('2026-01-10', 100), L('2026-01-12', -100)])).toHaveLength(0);
+  });
+  it('não repete par recusado nem lançamento já marcado', () => {
+    const a = L('2026-01-10', 100), b = L('2026-01-10', -100);
+    expect(sugerirRepasses([a, b], new Set([idPar(a, b)]))).toHaveLength(0);
+    expect(sugerirRepasses([{ ...a, repasse: 'x' }, b])).toHaveLength(0);
+  });
+});
+
+describe('resumo e períodos', () => {
+  const lista = [
+    L('2026-01-05', 2000, 'Empresa', 'Liquido de vencimento', { categoria: 'Salário' }),
+    L('2026-01-06', -300, 'Mercado', 'Pix', { categoria: 'Mercado' }),
+    L('2026-01-07', -500, 'Corretora', 'Pix', { categoria: 'Investimento' }),
+    L('2026-01-08', 100, 'Carla', 'Pix', { categoria: 'Outros', repasse: 'p1' }),
+    L('2026-01-08', -100, 'Ana', 'Pix', { categoria: 'Outros', repasse: 'p1' }),
+    L('2026-02-05', 2000, 'Empresa', 'Liquido de vencimento', { categoria: 'Salário' }),
+  ];
+  it('repasses ficam fora; investimento separado', () => {
+    const r = resumir(lista.slice(0, 5), CATEGORIAS_PADRAO);
+    expect(r).toMatchObject({ renda: 2000, gastos: 300, investido: 500, saldoLivre: 1200, salario: 2000 });
+  });
+  it('mês de salário vai de um pagamento até o dia anterior ao próximo', () => {
+    const p = periodosSalario(lista);
+    expect(p[0]).toMatchObject({ inicio: '2026-01-05', fim: '2026-02-04' });
+    expect(p[1].inicio).toBe('2026-02-05');
+  });
+  it('mês do calendário', () => {
+    expect(periodosCalendario(lista).map((p) => p.id)).toEqual(['2026-01', '2026-02']);
+  });
+});

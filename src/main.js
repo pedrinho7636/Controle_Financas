@@ -1,2 +1,138 @@
-// Ponto de entrada do app. A construção das telas vem na próxima etapa.
-document.querySelector('#app').textContent = 'Controle de Gastos';
+// Ponto de entrada: carrega os dados do aparelho e monta as abas.
+
+import './estilo.css';
+import { estado, carregar, salvarConfig, salvarLancamentos, reaplicarRegras, garantirCategoria } from './estado.js';
+import { ICONES } from './ui/comum.js';
+import * as T from './ui/telas.js';
+import { gerarDemo, regrasDemo } from './demo.js';
+import { REGRAS_PADRAO, aplicarRegras } from './categorias.js';
+
+const ABAS = [
+  ['mes', 'Mês', T.telaMes],
+  ['categorias', 'Categorias', T.telaCategorias, T.depoisCategorias],
+  ['lancamentos', 'Lançamentos', T.telaLancamentos],
+  ['metas', 'Metas', T.telaMetas],
+  ['exportar', 'Exportar', T.telaExportar],
+  ['ajustes', 'Ajustes', T.telaAjustes],
+];
+
+const app = document.querySelector('#app');
+app.innerHTML = `<main id="tela"></main><nav class="abas">${ABAS.map(([id, nome]) => `<a href="#${id}" data-aba="${id}">${ICONES[id]}<span>${nome}</span></a>`).join('')}</nav>`;
+const tela = document.querySelector('#tela');
+
+function abaAtual() {
+  const id = location.hash.slice(1);
+  return ABAS.find((a) => a[0] === id) || ABAS[0];
+}
+
+function desenhar({ manterRolagem = false } = {}) {
+  const [id, , render, depois] = abaAtual();
+  const y = window.scrollY;
+  const demo = estado.demo ? '<div class="demo-banner">Modo demonstração: todos os dados são fictícios.</div>' : '';
+  tela.innerHTML = demo + render();
+  depois?.();
+  for (const a of document.querySelectorAll('nav.abas a')) a.classList.toggle('ativa', a.dataset.aba === id);
+  if (manterRolagem) window.scrollTo(0, y);
+}
+const redesenhar = () => desenhar({ manterRolagem: true });
+
+window.addEventListener('hashchange', () => { desenhar(); window.scrollTo(0, 0); });
+
+tela.addEventListener('click', async (ev) => {
+  const el = ev.target.closest('[data-acao]');
+  if (!el || el.tagName === 'SELECT' || el.tagName === 'INPUT') return;
+  const acao = el.dataset.acao;
+  if (acao === 'importar') return T.importarExtrato(redesenhar);
+  if (acao === 'backup') return T.exportarBackup(redesenhar);
+  if (acao === 'restaurar') return T.importarBackup(redesenhar);
+  if (acao === 'periodo-ant' || acao === 'periodo-prox') {
+    const sel = tela.querySelector('select[data-acao=periodo]');
+    const i = sel.selectedIndex + (acao === 'periodo-ant' ? -1 : 1);
+    if (i >= 0 && i < sel.options.length) { T.ui.periodoId = sel.options[i].value; redesenhar(); }
+    return;
+  }
+  if (acao === 'editar') { if (await T.editarLancamento(el.dataset.chave)) redesenhar(); return; }
+  if (acao === 'confirmar-par' || acao === 'recusar-par') { await T.confirmarPar(el.dataset.par, acao === 'confirmar-par'); return redesenhar(); }
+  if (acao === 'export-ver') return T.verExportacao();
+  if (acao === 'export-enviar') return T.enviarExportacao();
+  if (acao === 'add-regra') {
+    const palavra = tela.querySelector('[data-nova-palavra]').value.trim();
+    const categoria = tela.querySelector('[data-nova-cat]').value;
+    if (!palavra) return;
+    estado.regras.unshift({ palavra, categoria });
+    await salvarConfig(); await reaplicarRegras(); return redesenhar();
+  }
+  if (acao === 'del-regra') {
+    estado.regras.splice(Number(el.dataset.i), 1);
+    await salvarConfig(); await reaplicarRegras(); return redesenhar();
+  }
+  if (acao === 'add-cat') {
+    const nome = tela.querySelector('[data-nova-categoria]').value.trim();
+    if (!nome) return;
+    garantirCategoria(nome); await salvarConfig(); return redesenhar();
+  }
+  if (acao === 'apagar') {
+    if (!(await T.confirmar('Apagar tudo?', 'Todos os lançamentos, regras e metas deste aparelho serão apagados. Faça um backup antes se quiser guardar.', 'Apagar tudo', true))) return;
+    await estado.banco.apagarTudo();
+    await carregar({ memoria: estado.demo });
+    return redesenhar();
+  }
+});
+
+tela.addEventListener('change', async (ev) => {
+  const el = ev.target;
+  const acao = el.dataset.acao;
+  if (acao === 'periodo') { T.ui.periodoId = el.value; return redesenhar(); }
+  if (acao === 'filtro') { T.ui.filtroCategoria = el.value; return redesenhar(); }
+  if (acao === 'modo') { estado.ajustes.modoMes = el.value; T.ui.periodoId = null; await salvarConfig(); return redesenhar(); }
+  if (acao === 'meta-investir') { estado.metas.investir = Number(el.value) || 0; await salvarConfig(); return redesenhar(); }
+  if (acao === 'limite') {
+    const v = Number(el.value) || 0;
+    if (v) estado.metas.limites[el.dataset.cat] = v; else delete estado.metas.limites[el.dataset.cat];
+    await salvarConfig(); return redesenhar();
+  }
+  if (acao === 'tipo-cat') { estado.categorias[Number(el.dataset.i)].tipo = el.value; await salvarConfig(); return redesenhar(); }
+  if (acao === 'export-lista') { T.ui.exportLista = el.checked; }
+});
+
+let tBusca;
+tela.addEventListener('input', (ev) => {
+  if (ev.target.dataset.acao !== 'busca') return;
+  T.ui.busca = ev.target.value;
+  clearTimeout(tBusca);
+  tBusca = setTimeout(() => {
+    const pos = ev.target.selectionStart;
+    redesenhar();
+    const campo = tela.querySelector('[data-acao=busca]');
+    campo.focus(); campo.setSelectionRange(pos, pos);
+  }, 200);
+});
+
+async function iniciar() {
+  const demo = import.meta.env.MODE === 'demo' || new URLSearchParams(location.search).has('demo');
+  estado.demo = demo;
+  await carregar({ memoria: demo });
+  if (demo && !estado.lancamentos.length) {
+    estado.regras = [...regrasDemo(), ...REGRAS_PADRAO];
+    garantirCategoria('Cooperativa');
+    estado.metas = { investir: 600, limites: { 'Comer fora': 450, Mercado: 900 } };
+    estado.ultimoBackup = new Date().toISOString();
+    const hoje = new Date();
+    estado.lancamentos = aplicarRegras(gerarDemo(new Date(hoje.getFullYear(), hoje.getMonth(), 26)), estado.regras);
+    for (const l of estado.lancamentos) garantirCategoria(l.categoria);
+    await salvarLancamentos();
+    await salvarConfig();
+  }
+  desenhar();
+  if (!demo) {
+    // Pede ao Safari para não apagar os dados deste site.
+    if (navigator.storage?.persist) {
+      T.ui.persistente = (await navigator.storage.persisted?.()) || (await navigator.storage.persist().catch(() => false));
+    }
+    if ('serviceWorker' in navigator && import.meta.env.PROD) {
+      navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {});
+    }
+  }
+}
+
+iniciar();
