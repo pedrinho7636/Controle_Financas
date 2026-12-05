@@ -1,0 +1,21 @@
+# --- PRIVACIDADE: dados bancários reais nunca entram no git ---
+*.xlsx
+*.xls
+*.csv
+backup-*.json
+
+# Única exceção: o extrato FALSO usado nos testes
+!tests/fixtures/exemplo.xlsx
+
+# --- Dependências e build ---
+node_modules/
+dist/
+
+# --- Sistema e editor ---
+.DS_Store
+Thumbs.db
+.env
+.env.*
+*.log
+.vscode/
+.idea/
