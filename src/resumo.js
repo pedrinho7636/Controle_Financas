@@ -7,7 +7,7 @@ export function tipoDaCategoria(nome, categorias) {
   return categorias.find((c) => c.nome === nome)?.tipo ?? 'gasto';
 }
 
-export function resumir(lancamentos, categorias) {
+export function resumir(lancamentos, categorias, categoriaSalario = 'Salário') {
   let renda = 0, gastos = 0, investido = 0, salario = 0;
   const porCategoria = new Map();
   for (const l of lancamentos) {
@@ -18,7 +18,7 @@ export function resumir(lancamentos, categorias) {
       investido -= l.valor; // aplicação (saída) soma; resgate (entrada) desconta
     } else if (l.valor > 0) {
       renda += l.valor;
-      if (cat === 'Salário') salario += l.valor;
+      if (cat === categoriaSalario) salario += l.valor;
     } else {
       gastos += -l.valor;
       porCategoria.set(cat, (porCategoria.get(cat) || 0) - l.valor);
@@ -36,11 +36,11 @@ export function resumir(lancamentos, categorias) {
 }
 
 // Média por categoria dos N períodos anteriores ao índice dado.
-export function mediaAnterior(listaPeriodos, idx, todos, categorias, n = 3, noPeriodo) {
+export function mediaAnterior(listaPeriodos, idx, todos, categorias, n = 3, noPeriodo, categoriaSalario) {
   const anteriores = listaPeriodos.slice(Math.max(0, idx - n), idx);
   const soma = new Map();
   for (const p of anteriores) {
-    const { porCategoria } = resumir(noPeriodo(todos, p), categorias);
+    const { porCategoria } = resumir(noPeriodo(todos, p), categorias, categoriaSalario);
     for (const [c, v] of porCategoria) soma.set(c, (soma.get(c) || 0) + v);
   }
   const media = new Map();

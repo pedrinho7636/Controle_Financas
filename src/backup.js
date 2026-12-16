@@ -1,5 +1,7 @@
 // Backup completo em JSON: lançamentos, regras, categorias e ajustes.
 
+import { normalizarAjustes } from './personalizar.js';
+
 export const VERSAO_BACKUP = 1;
 
 export function montarBackup(estado) {
@@ -35,7 +37,7 @@ export function mesclarBackup(estado, b) {
     lancamentos: [...porChave.values()],
     regras: [...novasRegras, ...estado.regras],
     categorias: [...estado.categorias, ...(b.categorias || []).filter((c) => !nomes.has(c.nome))],
-    ajustes: { ...estado.ajustes, ...(b.ajustes || {}) },
+    ajustes: normalizarAjustes({ ...estado.ajustes, ...(b.ajustes || {}) }),
     metas: b.metas ? { ...estado.metas, ...b.metas, limites: { ...estado.metas.limites, ...(b.metas.limites || {}) } } : estado.metas,
     recusados: new Set([...estado.recusados, ...(b.recusados || [])]),
   };

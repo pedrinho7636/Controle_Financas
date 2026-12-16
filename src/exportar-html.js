@@ -3,7 +3,8 @@
 
 import { escaparHtml as e, moeda, dataBR } from './texto.js';
 
-export function gerarHtmlResumo({ periodo, resumo, lancamentos, incluirLancamentos = true, geradoEm = new Date() }) {
+export function gerarHtmlResumo({ periodo, resumo, lancamentos, incluirLancamentos = true, geradoEm = new Date(), acento = '#2f6fde' }) {
+  const cor = /^#[0-9a-f]{6}$/i.test(acento) ? acento : '#2f6fde';
   const cats = [...resumo.porCategoria.entries()].sort((a, b) => b[1] - a[1]);
   const max = Math.max(1, ...cats.map(([, v]) => v));
   const barras = cats
@@ -32,7 +33,7 @@ h1{font-size:24px;margin:0 0 4px}h2{font-size:19px;margin:28px 0 10px}
 .grade{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .kpi{background:var(--cartao);border-radius:14px;padding:14px}.kpi span{display:block;color:var(--suave);font-size:14px}.kpi b{font-size:19px;overflow-wrap:anywhere}
 .cat{background:var(--cartao);border-radius:12px;padding:10px 14px;margin-bottom:8px}
-.linha{display:flex;justify-content:space-between;gap:8px}.trilho{height:8px;background:var(--linha);border-radius:4px;margin-top:6px}.barra{height:8px;background:var(--acento);border-radius:4px}
+.linha{display:flex;justify-content:space-between;gap:8px}.trilho{height:8px;background:var(--linha);border-radius:4px;margin-top:6px}.barra{height:8px;background:${cor};border-radius:4px}
 table{width:100%;border-collapse:collapse;font-size:15px;background:var(--cartao);border-radius:12px;overflow:hidden}
 th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--linha);vertical-align:top}th{font-size:13px;color:var(--suave)}
 td small{display:block;color:var(--suave);font-size:12px}.n{text-align:right;white-space:nowrap}.neg{color:var(--neg)}.pos{color:var(--pos)}

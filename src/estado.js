@@ -3,13 +3,14 @@
 import { abrirBanco } from './db.js';
 import { REGRAS_PADRAO, CATEGORIAS_PADRAO, aplicarRegras, sugerirRepasses } from './categorias.js';
 import { periodos } from './periodo.js';
+import { AJUSTES_PADRAO, normalizarAjustes } from './personalizar.js';
 
 export const estado = {
   banco: null,
   lancamentos: [],
   regras: [],
   categorias: [],
-  ajustes: { modoMes: 'calendario' },
+  ajustes: { ...AJUSTES_PADRAO },
   metas: { investir: 0, limites: {} },
   recusados: new Set(),
   ultimoBackup: null,
@@ -22,7 +23,7 @@ export async function carregar({ memoria = false } = {}) {
   estado.lancamentos = await b.todos();
   estado.regras = await b.lerConfig('regras', REGRAS_PADRAO);
   estado.categorias = await b.lerConfig('categorias', CATEGORIAS_PADRAO);
-  estado.ajustes = { modoMes: 'calendario', ...(await b.lerConfig('ajustes', {})) };
+  estado.ajustes = normalizarAjustes(await b.lerConfig('ajustes', {}));
   estado.metas = { investir: 0, limites: {}, ...(await b.lerConfig('metas', {})) };
   estado.recusados = new Set(await b.lerConfig('recusados', []));
   estado.ultimoBackup = await b.lerConfig('ultimoBackup', null);
@@ -48,7 +49,7 @@ export async function reaplicarRegras() {
 }
 
 export function listaPeriodos() {
-  return periodos(estado.lancamentos, estado.ajustes.modoMes);
+  return periodos(estado.lancamentos, estado.ajustes.modoMes, estado.ajustes.categoriaSalario);
 }
 
 export function sugestoesRepasse() {

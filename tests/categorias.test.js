@@ -66,3 +66,66 @@ describe('resumo e períodos', () => {
     expect(periodosCalendario(lista).map((p) => p.id)).toEqual(['2026-01', '2026-02']);
   });
 });
+
+import { renomearCategoria, apagarCategoria, normalizarAjustes, abasVisiveis, ABAS_INFO } from '../src/personalizar.js';
+
+describe('personalização', () => {
+  const novoEstado = () => ({
+    categorias: [{ nome: 'Mercado', tipo: 'gasto' }, { nome: 'Feira', tipo: 'gasto' }, { nome: 'Salário', tipo: 'renda' }, { nome: 'Outros', tipo: 'gasto' }],
+    regras: [{ palavra: 'mercado', categoria: 'Mercado' }, { palavra: 'feira', categoria: 'Feira' }],
+    lancamentos: [L('2026-01-02', -10, 'Mercado Bom'), L('2026-01-03', -5, 'Feira Livre'), L('2026-01-04', -7, 'Loja', 'Pix enviado', { manual: true })],
+    metas: { investir: 0, limites: { Mercado: 500 } },
+    ajustes: normalizarAjustes({}),
+  });
+
+  it('renomeia em lançamentos, regras, limites e salário', () => {
+    const s = novoEstado();
+    s.lancamentos[0].categoria = 'Mercado';
+    expect(renomearCategoria(s, 'Mercado', 'Supermercado')).toBe(true);
+    expect(s.categorias.map((c) => c.nome)).toContain('Supermercado');
+    expect(s.lancamentos[0].categoria).toBe('Supermercado');
+    expect(s.regras[0].categoria).toBe('Supermercado');
+    expect(s.metas.limites).toEqual({ Supermercado: 500 });
+    renomearCategoria(s, 'Salário', 'Pagamento');
+    expect(s.ajustes.categoriaSalario).toBe('Pagamento');
+  });
+
+  it('renomear para um nome que já existe junta as duas', () => {
+    const s = novoEstado();
+    s.lancamentos[1].categoria = 'Feira';
+    renomearCategoria(s, 'Feira', 'Mercado');
+    expect(s.categorias.filter((c) => c.nome === 'Mercado')).toHaveLength(1);
+    expect(s.categorias.some((c) => c.nome === 'Feira')).toBe(false);
+    expect(s.lancamentos[1].categoria).toBe('Mercado');
+  });
+
+  it('não renomeia Outros', () => {
+    expect(renomearCategoria(novoEstado(), 'Outros', 'X')).toBe(false);
+  });
+
+  it('apagar devolve os lançamentos às regras que sobraram', () => {
+    const s = novoEstado();
+    s.lancamentos[2].categoria = 'Feira';
+    s.lancamentos[1].categoria = 'Feira';
+    const afetados = apagarCategoria(s, 'Feira');
+    expect(afetados).toHaveLength(2);
+    expect(s.lancamentos[1].categoria).toBe('Outros');
+    expect(s.lancamentos[2].manual).toBe(false);
+    expect(s.regras.some((r) => r.categoria === 'Feira')).toBe(false);
+    expect(apagarCategoria(s, 'Outros')).toBe(false);
+  });
+
+  it('ajustes antigos ganham os padrões e Ajustes nunca some', () => {
+    const a = normalizarAjustes({ modoMes: 'salario', abasOcultas: ['metas', 'ajustes'], abaInicial: 'metas', cor: 'inexistente' });
+    expect(a.modoMes).toBe('salario');
+    expect(a.cor).toBe('azul');
+    expect(a.abasOcultas).toEqual(['metas']);
+    expect(a.abaInicial).toBe('ajustes');
+    expect(abasVisiveis(ABAS_INFO, a).map(([id]) => id)).toEqual(['mes', 'categorias', 'lancamentos', 'exportar', 'ajustes']);
+  });
+
+  it('resumo usa a categoria de salário escolhida', () => {
+    const r = resumir([L('2026-01-05', 1000, 'Empresa', 'Pix', { categoria: 'Pagamento' })], [{ nome: 'Pagamento', tipo: 'renda' }], 'Pagamento');
+    expect(r.salario).toBe(1000);
+  });
+});
