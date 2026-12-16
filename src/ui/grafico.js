@@ -6,7 +6,7 @@ import { moeda } from '../texto.js';
 Chart.register(BarController, BarElement, CategoryScale, LinearScale, Tooltip, Legend);
 let atual = null;
 
-export function desenharGraficoCategorias(canvas, porCategoria, media) {
+export function desenharGraficoCategorias(canvas, porCategoria, media, meses = 3, rotulo = (n) => n) {
   if (!canvas) return;
   atual?.destroy();
   const css = getComputedStyle(document.documentElement);
@@ -17,10 +17,10 @@ export function desenharGraficoCategorias(canvas, porCategoria, media) {
   atual = new Chart(canvas, {
     type: 'bar',
     data: {
-      labels: nomes,
+      labels: nomes.map(rotulo),
       datasets: [
         { label: 'Este período', data: nomes.map((n) => porCategoria.get(n) || 0), backgroundColor: cor('--acento'), borderRadius: 6 },
-        { label: 'Média 3 anteriores', data: nomes.map((n) => Math.round((media.get(n) || 0) * 100) / 100), backgroundColor: cor('--linha'), borderRadius: 6 },
+        { label: `Média ${meses} anteriores`, data: nomes.map((n) => Math.round((media.get(n) || 0) * 100) / 100), backgroundColor: cor('--linha'), borderRadius: 6 },
       ],
     },
     options: {

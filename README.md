@@ -65,3 +65,17 @@ Se o repositório mudar de nome, ajuste `base` em `vite.config.js`.
   compartilhar com outra pessoa. Ela abre no navegador, sem precisar do app.
 - **Mês de salário:** em Ajustes, troque o período de "mês do calendário" para
   "de um pagamento de salário até o próximo".
+- **Personalizar:** em Ajustes → Personalizar dá para escolher tema (automático, claro
+  ou escuro), cor de destaque, tamanho da letra, a aba que abre primeiro, quais abas
+  aparecem na barra, a categoria que conta como salário, com quantos meses a média é
+  comparada e em que porcentagem o limite começa a avisar. Em Ajustes → Categorias dá
+  para mudar nome, ícone (emoji) e tipo, e para apagar categorias. Tudo isso entra no
+  backup.
+- **Metas:** além da meta de investimento e do limite por categoria, dá para pôr um limite
+  de gastos do mês somando tudo e criar metas próprias juntando categorias, como "no
+  máximo R$ 700 em Comer fora e Beleza" ou "pelo menos R$ 300 em Poupança". Elas
+  aparecem na aba Mês.
+- **Regras:** toque numa regra para escolher onde ela procura (descrição, tipo ou os
+  dois), se o texto tem que ser exato, se vale só para entradas ou saídas e uma faixa
+  de valor. O app mostra com quantos lançamentos ela bate. As setas mudam a ordem, e a
+  primeira regra que bater vence.

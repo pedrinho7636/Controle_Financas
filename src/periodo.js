@@ -31,8 +31,8 @@ export function periodosSalario(lancamentos, categoriaSalario = 'Salário') {
   return lista;
 }
 
-export function periodos(lancamentos, modo) {
-  return modo === 'salario' ? periodosSalario(lancamentos) : periodosCalendario(lancamentos);
+export function periodos(lancamentos, modo, categoriaSalario = 'Salário') {
+  return modo === 'salario' ? periodosSalario(lancamentos, categoriaSalario) : periodosCalendario(lancamentos);
 }
 
 export function noPeriodo(lancamentos, p) {

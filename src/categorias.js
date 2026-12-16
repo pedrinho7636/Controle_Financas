@@ -44,13 +44,32 @@ export const REGRAS_PADRAO = [
   r('remuneracao', 'Rendimentos'),
 ];
 
-// A regra vale se a palavra aparecer na contraparte ou no tipo do lançamento.
+// Onde a regra procura a palavra e que lançamentos ela aceita.
+// Campos opcionais (regras antigas só têm palavra e categoria):
+//   campo: 'qualquer' | 'descricao' | 'tipo'   (padrão: qualquer)
+//   sentido: 'todos' | 'saida' | 'entrada'     (padrão: todos)
+//   exata: true para a descrição ser exatamente a palavra
+//   min, max: faixa do valor, sem sinal, em reais
+export const CAMPOS_REGRA = { qualquer: 'Descrição ou tipo', descricao: 'Só a descrição', tipo: 'Só o tipo' };
+export const SENTIDOS_REGRA = { todos: 'Entradas e saídas', saida: 'Só saídas', entrada: 'Só entradas' };
+
+export function regraBate(l, regra) {
+  const p = normalizar(regra.palavra);
+  if (!p) return false;
+  const sentido = regra.sentido || 'todos';
+  if (sentido === 'saida' && !(l.valor < 0)) return false;
+  if (sentido === 'entrada' && !(l.valor > 0)) return false;
+  const v = Math.abs(l.valor || 0);
+  if (Number(regra.min) > 0 && v < Number(regra.min)) return false;
+  if (Number(regra.max) > 0 && v > Number(regra.max)) return false;
+  const campo = regra.campo || 'qualquer';
+  const textos = campo === 'descricao' ? [l.contraparte] : campo === 'tipo' ? [l.tipo] : [l.contraparte, l.tipo];
+  return textos.some((t) => (regra.exata ? normalizar(t) === p : normalizar(t).includes(p)));
+}
+
+// A primeira regra que bater vence.
 export function categorizar(l, regras) {
-  const alvo = normalizar(l.contraparte) + ' | ' + normalizar(l.tipo);
-  for (const regra of regras) {
-    const p = normalizar(regra.palavra);
-    if (p && alvo.includes(p)) return regra.categoria;
-  }
+  for (const regra of regras) if (regraBate(l, regra)) return regra.categoria;
   return OUTROS;
 }
 
