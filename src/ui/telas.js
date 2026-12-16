@@ -4,7 +4,8 @@ import { estado, listaPeriodos, sugestoesRepasse, salvarConfig, salvarLancamento
 import { noPeriodo } from '../periodo.js';
 import { resumir, mediaAnterior } from '../resumo.js';
 import { moeda, dataBR, normalizar } from '../texto.js';
-import { OUTROS } from '../categorias.js';
+import { OUTROS, CAMPOS_REGRA, SENTIDOS_REGRA, regraBate } from '../categorias.js';
+import { progressoMeta, situacaoMeta, novoId } from '../metas.js';
 import { gerarHtmlResumo } from '../exportar-html.js';
 import { compartilharArquivo } from '../compartilhar.js';
 import { abrirDialogo, confirmar, avisar, e, classeTrilho, opcoesCategorias } from './comum.js';
@@ -13,6 +14,12 @@ import { desenharGraficoCategorias } from './grafico.js';
 import { CORES, OPCOES_MEDIA, OPCOES_AVISO, ABAS_INFO, corDestaque, renomearCategoria, apagarCategoria } from '../personalizar.js';
 
 export const ui = { periodoId: null, filtroCategoria: '', busca: '' };
+
+// Nome da categoria com o ícone que a pessoa escolheu (se tiver).
+export function rotuloCat(nome) {
+  const icone = estado.categorias.find((c) => c.nome === nome)?.icone;
+  return icone ? `${icone} ${nome}` : nome;
+}
 
 const resumoDe = (lista) => resumir(lista, estado.categorias, estado.ajustes.categoriaSalario);
 
@@ -82,9 +89,43 @@ export function telaMes() {
     ${meta ? `<div class="cartao"><div class="cat-linha"><span>Meta de investimento</span><b>${Math.round(pctMeta)}%</b></div>
       <div class="trilho"><div style="width:${Math.min(100, pctMeta)}%;background:var(--pos)"></div></div>
       <p class="suave peq">${moeda(r.investido)} de ${moeda(meta)}</p></div>` : ''}
-    ${alertas.map((a) => `<div class="aviso-banner"><b>${e(a.cat)}</b>: ${a.pct >= 100 ? 'passou do limite' : 'já usou ' + Math.round(a.pct) + '% do limite'} (${moeda(a.gasto)} de ${moeda(a.limite)}).</div>`).join('')}
+    ${cartoesMetas(p, r)}
+    ${alertas.map((a) => `<div class="aviso-banner"><b>${e(rotuloCat(a.cat))}</b>: ${a.pct >= 100 ? 'passou do limite' : 'já usou ' + Math.round(a.pct) + '% do limite'} (${moeda(a.gasto)} de ${moeda(a.limite)}).</div>`).join('')}
     ${sug.length ? `<a class="cartao" style="display:block;color:inherit;text-decoration:none" href="#lancamentos"><b>${sug.length} possível${sug.length > 1 ? 'is' : ''} repasse${sug.length > 1 ? 's' : ''}</b><br><span class="suave peq">Toque para conferir em Lançamentos.</span></a>` : ''}
     <button class="btn bloco sec" data-acao="importar">Importar extrato</button>`;
+}
+
+// Barra de progresso de uma meta. minimo = meta de chegar a um valor (barra verde).
+function barraMeta(rotulo, atual, valor, sit, minimo = false) {
+  const pct = valor ? (Math.max(0, atual) / valor) * 100 : 0;
+  const cls = sit === 'estouro' ? 'trilho estouro' : sit === 'aviso' ? 'trilho aviso' : 'trilho';
+  const nota = sit === 'estouro' ? ' · passou!' : sit === 'aviso' ? ' · atenção' : minimo && sit === 'ok' ? ' · conseguiu!' : '';
+  return `<div class="cat-linha"><span>${rotulo}</span><b>${Math.round(pct)}%</b></div>
+    <div class="${cls}"${minimo ? ' style="--barra:var(--pos)"' : ''}><div style="width:${Math.min(100, pct)}%"></div></div>
+    <p class="suave peq">${moeda(atual)} de ${moeda(valor)}${nota}</p>`;
+}
+
+function textoMeta(m) {
+  const cats = m.categorias.length ? m.categorias.map(rotuloCat).join(', ') : 'nenhuma categoria';
+  return `${m.tipo === 'minimo' ? 'Pelo menos' : 'No máximo'} ${moeda(m.valor)} em ${cats}`;
+}
+
+// Cartões das metas no resumo do mês: limite total e metas próprias.
+function cartoesMetas(p, r) {
+  const aviso = estado.ajustes.avisoLimite;
+  const doPeriodo = noPeriodo(estado.lancamentos, p);
+  const out = [];
+  const total = estado.metas.gastoTotal;
+  if (total) {
+    const pct = (r.gastos / total) * 100;
+    out.push(`<div class="cartao">${barraMeta('Limite de gastos do mês', r.gastos, total, pct >= 100 ? 'estouro' : pct >= aviso ? 'aviso' : 'ok')}</div>`);
+  }
+  for (const m of estado.metas.personalizadas) {
+    if (!m.valor) continue;
+    const { atual, pct } = progressoMeta(m, doPeriodo, estado.categorias);
+    out.push(`<div class="cartao">${barraMeta(e(m.nome), atual, m.valor, situacaoMeta(m, pct, aviso), m.tipo === 'minimo')}</div>`);
+  }
+  return out.join('');
 }
 
 // ---------- Categorias ----------
@@ -99,7 +140,7 @@ export function telaCategorias() {
     const m = media.get(c) || 0;
     const dif = m ? ((atual - m) / m) * 100 : null;
     const txt = dif == null ? 'sem histórico' : `${dif > 0 ? '+' : ''}${Math.round(dif)}% vs média`;
-    return `<div class="item" style="cursor:default"><div class="meio"><div class="nome">${e(c)}</div><div class="det">média ${moeda(m)} · <span class="${dif > 10 ? 'neg' : dif < -10 ? 'pos' : ''}">${txt}</span></div></div><div class="val">${moeda(atual)}</div></div>`;
+    return `<div class="item" style="cursor:default"><div class="meio"><div class="nome">${e(rotuloCat(c))}</div><div class="det">média ${moeda(m)} · <span class="${dif > 10 ? 'neg' : dif < -10 ? 'pos' : ''}">${txt}</span></div></div><div class="val">${moeda(atual)}</div></div>`;
   }).join('');
   return `<h1>Categorias</h1>${seletorPeriodo()}
     <div class="cartao"><div class="grafico"><canvas id="grafico-cat" aria-label="Gastos por categoria"></canvas></div>
@@ -111,7 +152,7 @@ export function depoisCategorias() {
   if (!p) return;
   const r = resumoDe(noPeriodo(estado.lancamentos, p));
   const { media } = mediaAnterior(lista, idx, estado.lancamentos, estado.categorias, estado.ajustes.mesesMedia, noPeriodo, estado.ajustes.categoriaSalario);
-  desenharGraficoCategorias(document.getElementById('grafico-cat'), r.porCategoria, media, estado.ajustes.mesesMedia);
+  desenharGraficoCategorias(document.getElementById('grafico-cat'), r.porCategoria, media, estado.ajustes.mesesMedia, rotuloCat);
 }
 
 // ---------- Lançamentos ----------
@@ -128,7 +169,7 @@ export function telaLancamentos() {
   for (const l of filtrados.slice(0, limite)) {
     if (l.data !== dia) { if (dia) html += '</div>'; dia = l.data; html += `<div class="dia">${dataBR(dia)}</div><div class="lista">`; }
     html += `<button class="item ${l.repasse ? 'repasse' : ''}" data-acao="editar" data-chave="${e(l.chave)}">
-      <div class="meio"><div class="nome">${e(l.contraparte || l.tipo)}</div><div class="det">${e(l.tipo)} · <span class="etq">${e(l.repasse ? 'Repasse' : l.categoria)}</span></div></div>
+      <div class="meio"><div class="nome">${e(l.contraparte || l.tipo)}</div><div class="det">${e(l.tipo)} · <span class="etq">${e(l.repasse ? 'Repasse' : rotuloCat(l.categoria))}</span></div></div>
       <div class="val ${l.valor < 0 ? 'neg' : 'pos'}">${moeda(l.valor)}</div></button>`;
   }
   if (dia) html += '</div>';
@@ -138,7 +179,7 @@ export function telaLancamentos() {
     <div class="linha-botoes"><button class="btn sec peq" data-acao="recusar-par" data-par="${e(s.id)}">Não é</button><button class="btn peq" data-acao="confirmar-par" data-par="${e(s.id)}">É repasse</button></div></div>` : '';
   return `<h1>Lançamentos</h1>${sugHtml}
     <input type="search" placeholder="Buscar" value="${e(ui.busca)}" data-acao="busca" style="margin-bottom:8px">
-    <select data-acao="filtro"><option value="">Todas as categorias</option>${estado.categorias.map((c) => `<option ${c.nome === ui.filtroCategoria ? 'selected' : ''}>${e(c.nome)}</option>`).join('')}<option value="__repasse" ${ui.filtroCategoria === '__repasse' ? 'selected' : ''}>Repasses</option></select>
+    <select data-acao="filtro"><option value="">Todas as categorias</option>${estado.categorias.map((c) => `<option value="${e(c.nome)}" ${c.nome === ui.filtroCategoria ? 'selected' : ''}>${e(rotuloCat(c.nome))}</option>`).join('')}<option value="__repasse" ${ui.filtroCategoria === '__repasse' ? 'selected' : ''}>Repasses</option></select>
     <p class="suave peq" style="margin:8px 4px 0">${filtrados.length} lançamento${filtrados.length === 1 ? '' : 's'}${filtrados.length > limite ? `, mostrando os ${limite} mais recentes` : ''}.</p>
     <div id="lista-lanc">${html}</div>`;
 }
@@ -212,7 +253,7 @@ export async function editarLancamento(chave) {
 // ---------- Metas ----------
 export function telaMetas() {
   const { p } = periodoAtual();
-  const r = p ? resumoDe(noPeriodo(estado.lancamentos, p)) : { porCategoria: new Map(), investido: 0 };
+  const r = p ? resumoDe(noPeriodo(estado.lancamentos, p)) : { porCategoria: new Map(), investido: 0, gastos: 0 };
   const gastos = estado.categorias.filter((c) => c.tipo === 'gasto');
   const meta = estado.metas.investir || 0;
   const pctMeta = meta ? Math.max(0, (r.investido / meta) * 100) : 0;
@@ -221,13 +262,26 @@ export function telaMetas() {
       <label class="campo"><span>Quanto investir por mês (R$)</span><input type="number" inputmode="decimal" min="0" step="10" data-acao="meta-investir" value="${meta || ''}" placeholder="0"></label>
       ${meta ? `<div class="trilho"><div style="width:${Math.min(100, pctMeta)}%;background:var(--pos)"></div></div><p class="suave peq">${moeda(r.investido)} de ${moeda(meta)} (${Math.round(pctMeta)}%)</p>` : ''}
     </div>
+    <div class="cartao">
+      <label class="campo"><span>Limite de gastos do mês, somando tudo (R$)</span><input type="number" inputmode="decimal" min="0" step="50" data-acao="meta-gasto-total" value="${estado.metas.gastoTotal || ''}" placeholder="Sem limite"></label>
+      ${estado.metas.gastoTotal ? barraMeta('Gasto até agora', r.gastos || 0, estado.metas.gastoTotal, (() => { const x = ((r.gastos || 0) / estado.metas.gastoTotal) * 100; return x >= 100 ? 'estouro' : x >= estado.ajustes.avisoLimite ? 'aviso' : 'ok'; })()) : ''}
+    </div>
+    <h2>Minhas metas</h2>
+    <p class="suave peq">Junte as categorias que quiser: "no máximo R$ 600 em Comer fora e Beleza" ou "pelo menos R$ 300 em Poupança".</p>
+    ${estado.metas.personalizadas.map((m) => {
+      const { atual, pct } = p ? progressoMeta(m, noPeriodo(estado.lancamentos, p), estado.categorias) : { atual: 0, pct: 0 };
+      return `<div class="cartao"><div class="cat-linha"><b>${e(m.nome)}</b><button class="btn sec peq" data-acao="meta-editar" data-id="${e(m.id)}">Editar</button></div>
+        <p class="suave peq" style="margin-top:4px">${e(textoMeta(m))}</p>
+        ${m.valor ? barraMeta('Neste período', atual, m.valor, situacaoMeta(m, pct, estado.ajustes.avisoLimite), m.tipo === 'minimo') : ''}</div>`;
+    }).join('')}
+    <button class="btn bloco sec" data-acao="meta-nova" style="margin-bottom:12px">+ Nova meta</button>
     <h2>Limite por categoria</h2>
     <p class="suave peq">Aviso amarelo em ${estado.ajustes.avisoLimite}% e vermelho em 100%. Deixe em branco para não ter limite.</p>
     ${gastos.map((c) => {
       const lim = estado.metas.limites?.[c.nome] || 0;
       const g = r.porCategoria.get(c.nome) || 0;
       const pct = lim ? (g / lim) * 100 : 0;
-      return `<div class="cartao"><div class="cat-linha"><b>${e(c.nome)}</b><span>${moeda(g)}</span></div>
+      return `<div class="cartao"><div class="cat-linha"><b>${e(rotuloCat(c.nome))}</b><span>${moeda(g)}</span></div>
         <input type="number" inputmode="decimal" min="0" step="10" data-acao="limite" data-cat="${e(c.nome)}" value="${lim || ''}" placeholder="Sem limite" style="margin-top:8px">
         ${lim ? `<div class="${classeTrilho(pct, estado.ajustes.avisoLimite)}"><div style="width:${Math.min(100, pct)}%"></div></div><p class="suave peq">${Math.round(pct)}% do limite${pct >= 100 ? ' · passou!' : pct >= estado.ajustes.avisoLimite ? ' · atenção' : ''}</p>` : ''}
       </div>`;
@@ -282,18 +336,19 @@ ${telaPersonalizar()}
     </div>
     <button class="btn bloco sec" data-acao="importar" style="margin-bottom:12px">Importar extrato</button>
     <h2>Regras de categoria</h2>
-    <p class="suave peq">A primeira regra que bater vence. Regras novas entram no topo.</p>
+    <p class="suave peq">A primeira regra que bater vence, então a ordem importa: use as setas para subir ou descer. Toque numa regra para mudar onde ela procura, se vale só para entradas ou saídas e a faixa de valor.</p>
     <div class="cartao">
       <div style="display:flex;gap:8px"><input type="text" placeholder="Palavra (ex.: nome da loja)" data-nova-palavra style="flex:1.3"><select data-nova-cat style="flex:1">${opcoesCategorias(estado.categorias)}</select></div>
-      <button class="btn bloco peq" data-acao="add-regra" style="margin-top:8px">Adicionar regra</button>
+      <div class="linha-botoes" style="margin-top:8px"><button class="btn peq" data-acao="add-regra">Adicionar regra</button><button class="btn sec peq" data-acao="regra-nova">Com mais opções…</button></div>
     </div>
-    <div class="lista">${estado.regras.map((r, i) => `<div class="regra"><div class="meio">“${e(r.palavra)}” → <b>${e(r.categoria)}</b></div><button class="x" data-acao="del-regra" data-i="${i}" aria-label="Apagar regra">×</button></div>`).join('')}</div>
+    <div class="lista">${estado.regras.map((r, i) => `<div class="regra"><button class="meio texto-regra" data-acao="regra-editar" data-i="${i}">“${e(r.palavra)}” → <b>${e(rotuloCat(r.categoria))}</b>${detalheRegra(r) ? `<span class="det">${e(detalheRegra(r))}</span>` : ''}</button>
+      <button class="seta" data-acao="regra-subir" data-i="${i}" ${i === 0 ? 'disabled' : ''} aria-label="Subir regra">↑</button><button class="seta" data-acao="regra-descer" data-i="${i}" ${i === estado.regras.length - 1 ? 'disabled' : ''} aria-label="Descer regra">↓</button><button class="x" data-acao="del-regra" data-i="${i}" aria-label="Apagar regra">×</button></div>`).join('')}</div>
     <h2>Categorias</h2>
-    <p class="suave peq">Toque no lápis para renomear. Apagar uma categoria leva os lançamentos dela de volta às regras (ou para ${e(OUTROS)}).</p>
-    <div class="lista">${estado.categorias.map((c, i) => `<div class="regra cat"><div class="meio">${e(c.nome)}</div><div class="acoes-cat">
-      <select class="cat-tipo" data-acao="tipo-cat" data-i="${i}" aria-label="Tipo de ${e(c.nome)}">${['gasto', 'renda', 'investimento'].map((t) => `<option ${c.tipo === t ? 'selected' : ''}>${t}</option>`).join('')}</select>
-      ${c.nome === OUTROS ? '<span style="width:80px;flex:none"></span>' : `<button class="lapis" data-acao="ren-cat" data-i="${i}" aria-label="Renomear ${e(c.nome)}">✎</button><button class="x" data-acao="del-cat" data-i="${i}" aria-label="Apagar ${e(c.nome)}">×</button>`}</div></div>`).join('')}</div>
-    <div class="cartao" style="margin-top:12px"><div style="display:flex;gap:8px"><input type="text" placeholder="Nova categoria" data-nova-categoria><button class="btn peq" data-acao="add-cat">Criar</button></div></div>
+    <p class="suave peq">Toque numa categoria para mudar o nome, o ícone ou o tipo. Apagar uma categoria leva os lançamentos dela de volta às regras (ou para ${e(OUTROS)}).</p>
+    <div class="lista">${estado.categorias.map((c, i) => `<div class="regra"><button class="meio texto-regra" data-acao="ren-cat" data-i="${i}">${e(rotuloCat(c.nome))} <span class="etq">${c.tipo}</span></button>
+      <button class="lapis" data-acao="ren-cat" data-i="${i}" aria-label="Editar ${e(c.nome)}">✎</button>${c.nome === OUTROS ? '<span style="width:40px;flex:none"></span>' : `<button class="x" data-acao="del-cat" data-i="${i}" aria-label="Apagar ${e(c.nome)}">×</button>`}</div>`).join('')}</div>
+    <div class="cartao" style="margin-top:12px"><div style="display:flex;gap:8px"><input type="text" placeholder="Ícone" data-novo-icone maxlength="4" style="width:4.2em;flex:none;text-align:center" aria-label="Ícone (emoji, opcional)"><input type="text" placeholder="Nova categoria" data-nova-categoria maxlength="40"></div>
+      <div style="display:flex;gap:8px;margin-top:8px"><select data-novo-tipo aria-label="Tipo da nova categoria">${['gasto', 'renda', 'investimento'].map((t) => `<option>${t}</option>`).join('')}</select><button class="btn peq" data-acao="add-cat">Criar</button></div></div>
     <h2>Zona de perigo</h2>
     <button class="btn bloco perigo" data-acao="apagar">Apagar tudo deste aparelho</button>
     <p class="suave peq" style="margin-top:16px">Controle de Gastos · sem analytics, sem anúncios, sem internet.</p>`;
@@ -335,13 +390,22 @@ function telaPersonalizar() {
 export async function renomear(i) {
   const c = estado.categorias[i];
   if (!c) return false;
-  const { dialogo, resposta } = abrirDialogo(`<h2>Renomear categoria</h2>
-    <label class="campo"><span>Novo nome</span><input type="text" name="nome" maxlength="40" value="${e(c.nome)}"></label>
-    <p class="suave peq">Lançamentos, regras e limites passam para o novo nome. Se já existir uma categoria com esse nome, as duas viram uma só.</p>
-    <div class="linha-botoes"><button class="btn sec" data-valor="cancelar">Cancelar</button><button class="btn" data-valor="salvar">Salvar</button></div>`, (d) => d.querySelector('input').select());
+  const { dialogo, resposta } = abrirDialogo(`<h2>Editar categoria</h2>
+    <label class="campo"><span>Nome</span><input type="text" name="nome" maxlength="40" value="${e(c.nome)}" ${c.nome === OUTROS ? 'disabled' : ''}></label>
+    <label class="campo"><span>Ícone (um emoji, opcional)</span><input type="text" name="icone" maxlength="4" value="${e(c.icone || '')}" placeholder="ex.: 🛒"></label>
+    <label class="campo"><span>Tipo</span><select name="tipo">${['gasto', 'renda', 'investimento'].map((t) => `<option ${c.tipo === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+    <p class="suave peq">Lançamentos, regras, limites e metas passam para o novo nome. Se já existir uma categoria com esse nome, as duas viram uma só.</p>
+    <div class="linha-botoes"><button class="btn sec" data-valor="cancelar">Cancelar</button><button class="btn" data-valor="salvar">Salvar</button></div>`, (d) => { if (c.nome !== OUTROS) d.querySelector('[name=nome]').select(); });
   if ((await resposta) !== 'salvar') return false;
-  if (!renomearCategoria(estado, c.nome, dialogo.querySelector('input').value)) return false;
-  if (ui.filtroCategoria === c.nome) ui.filtroCategoria = '';
+  const icone = dialogo.querySelector('[name=icone]').value.trim();
+  const novo = dialogo.querySelector('[name=nome]').value.trim();
+  const antigo = c.nome;
+  if (icone) c.icone = icone; else delete c.icone;
+  c.tipo = dialogo.querySelector('[name=tipo]').value;
+  if (novo && novo !== antigo) {
+    renomearCategoria(estado, antigo, novo);
+    if (ui.filtroCategoria === antigo) ui.filtroCategoria = '';
+  }
   await salvarLancamentos();
   await salvarConfig();
   return true;
@@ -356,6 +420,101 @@ export async function apagar(i) {
   const afetados = apagarCategoria(estado, c.nome);
   if (!afetados) return false;
   if (afetados.length) await salvarLancamentos(afetados);
+  await salvarConfig();
+  return true;
+}
+
+function detalheRegra(r) {
+  const partes = [];
+  if (r.campo && r.campo !== 'qualquer') partes.push(CAMPOS_REGRA[r.campo].toLowerCase());
+  if (r.exata) partes.push('texto exato');
+  if (r.sentido && r.sentido !== 'todos') partes.push(SENTIDOS_REGRA[r.sentido].toLowerCase());
+  if (Number(r.min) > 0 && Number(r.max) > 0) partes.push(`de ${moeda(r.min)} a ${moeda(r.max)}`);
+  else if (Number(r.min) > 0) partes.push(`a partir de ${moeda(r.min)}`);
+  else if (Number(r.max) > 0) partes.push(`até ${moeda(r.max)}`);
+  return partes.join(' · ');
+}
+
+// Cria ou edita uma regra com todas as opções. i = null para criar.
+export async function editarRegra(i) {
+  const r = i == null ? { palavra: '', categoria: estado.categorias[0]?.nome || OUTROS } : estado.regras[i];
+  if (!r) return false;
+  const sel = (nome, atual, mapa) => `<select name="${nome}">${Object.entries(mapa).map(([v, t]) => `<option value="${v}" ${atual === v ? 'selected' : ''}>${e(t)}</option>`).join('')}</select>`;
+  const { dialogo, resposta } = abrirDialogo(`<h2>${i == null ? 'Nova regra' : 'Editar regra'}</h2>
+    <label class="campo"><span>Quando contiver</span><input type="text" name="palavra" value="${e(r.palavra)}" placeholder="ex.: nome da loja"></label>
+    <label class="campo"><span>Vai para a categoria</span><select name="categoria">${opcoesCategorias(estado.categorias, r.categoria)}</select></label>
+    <label class="campo"><span>Procurar em</span>${sel('campo', r.campo || 'qualquer', CAMPOS_REGRA)}</label>
+    <label class="check"><input type="checkbox" name="exata" ${r.exata ? 'checked' : ''}> <span>O texto tem que ser exatamente esse</span></label>
+    <label class="campo"><span>Vale para</span>${sel('sentido', r.sentido || 'todos', SENTIDOS_REGRA)}</label>
+    <div style="display:flex;gap:8px"><label class="campo" style="flex:1"><span>Valor mínimo (R$)</span><input type="number" inputmode="decimal" min="0" name="min" value="${Number(r.min) || ''}" placeholder="Qualquer"></label>
+    <label class="campo" style="flex:1"><span>Valor máximo (R$)</span><input type="number" inputmode="decimal" min="0" name="max" value="${Number(r.max) || ''}" placeholder="Qualquer"></label></div>
+    <p class="suave peq" data-contagem></p>
+    <div class="linha-botoes"><button class="btn sec" data-valor="cancelar">Cancelar</button><button class="btn" data-valor="salvar">Salvar</button></div>`, (d) => {
+    const contar = () => {
+      const x = lerRegra(d);
+      const n = x.palavra ? estado.lancamentos.filter((l) => regraBate(l, x)).length : 0;
+      d.querySelector('[data-contagem]').textContent = x.palavra ? `Bate com ${n} lançamento${n === 1 ? '' : 's'} já importado${n === 1 ? '' : 's'}.` : '';
+    };
+    d.addEventListener('input', contar);
+    d.addEventListener('change', contar);
+    contar();
+  });
+  if ((await resposta) !== 'salvar') return false;
+  const nova = lerRegra(dialogo);
+  if (!nova.palavra) return false;
+  if (i == null) estado.regras.unshift(nova); else estado.regras[i] = nova;
+  await salvarConfig();
+  await reaplicarRegras();
+  return true;
+}
+
+function lerRegra(d) {
+  const v = (n) => d.querySelector(`[name=${n}]`);
+  const r = { palavra: v('palavra').value.trim(), categoria: v('categoria').value };
+  if (v('campo').value !== 'qualquer') r.campo = v('campo').value;
+  if (v('sentido').value !== 'todos') r.sentido = v('sentido').value;
+  if (v('exata').checked) r.exata = true;
+  if (Number(v('min').value) > 0) r.min = Number(v('min').value);
+  if (Number(v('max').value) > 0) r.max = Number(v('max').value);
+  return r;
+}
+
+export async function moverRegra(i, passo) {
+  const j = i + passo;
+  if (j < 0 || j >= estado.regras.length) return false;
+  [estado.regras[i], estado.regras[j]] = [estado.regras[j], estado.regras[i]];
+  await salvarConfig();
+  await reaplicarRegras();
+  return true;
+}
+
+// Cria ou edita uma meta própria. id = null para criar.
+export async function editarMeta(id) {
+  const lista = estado.metas.personalizadas;
+  const m = id ? lista.find((x) => x.id === id) : { nome: '', tipo: 'maximo', categorias: [], valor: 0 };
+  if (!m) return false;
+  const { dialogo, resposta } = abrirDialogo(`<h2>${id ? 'Editar meta' : 'Nova meta'}</h2>
+    <label class="campo"><span>Nome</span><input type="text" name="nome" maxlength="40" value="${e(m.nome)}" placeholder="ex.: Lazer do mês"></label>
+    <div class="opcoes" style="margin-bottom:12px"><label><input type="radio" name="tipo" value="maximo" ${m.tipo !== 'minimo' ? 'checked' : ''}><span>No máximo</span></label><label><input type="radio" name="tipo" value="minimo" ${m.tipo === 'minimo' ? 'checked' : ''}><span>Pelo menos</span></label></div>
+    <label class="campo"><span>Valor por período (R$)</span><input type="number" inputmode="decimal" min="0" step="10" name="valor" value="${m.valor || ''}"></label>
+    <p class="sub-titulo">Categorias que contam</p>
+    <div class="lista-checks">${estado.categorias.map((c) => `<label class="check"><input type="checkbox" name="cat" value="${e(c.nome)}" ${m.categorias.includes(c.nome) ? 'checked' : ''}> <span>${e(rotuloCat(c.nome))} <span class="suave peq">${c.tipo}</span></span></label>`).join('')}</div>
+    <div class="linha-botoes" style="margin-top:12px">${id ? '<button class="btn perigo" data-valor="apagar">Apagar</button>' : ''}<button class="btn sec" data-valor="cancelar">Cancelar</button><button class="btn" data-valor="salvar">Salvar</button></div>`);
+  const r = await resposta;
+  if (r === 'apagar') {
+    estado.metas.personalizadas = lista.filter((x) => x.id !== id);
+    await salvarConfig();
+    return true;
+  }
+  if (r !== 'salvar') return false;
+  const nova = {
+    id: id || novoId(),
+    nome: dialogo.querySelector('[name=nome]').value.trim() || 'Meta',
+    tipo: dialogo.querySelector('[name=tipo]:checked')?.value === 'minimo' ? 'minimo' : 'maximo',
+    valor: Number(dialogo.querySelector('[name=valor]').value) || 0,
+    categorias: [...dialogo.querySelectorAll('[name=cat]:checked')].map((x) => x.value),
+  };
+  if (id) Object.assign(m, nova); else lista.push(nova);
   await salvarConfig();
   return true;
 }

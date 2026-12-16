@@ -2,6 +2,7 @@
 // Tudo fica em estado.ajustes (no aparelho e no backup).
 
 import { OUTROS, aplicarRegras } from './categorias.js';
+import { renomearNasMetas, tirarDasMetas } from './metas.js';
 
 export const AJUSTES_PADRAO = {
   modoMes: 'calendario',
@@ -80,6 +81,7 @@ export function renomearCategoria(estado, antigo, novo) {
     if (!(novo in lim)) lim[novo] = lim[antigo];
     delete lim[antigo];
   }
+  if (estado.metas) renomearNasMetas(estado.metas, antigo, novo);
   if (estado.ajustes?.categoriaSalario === antigo) estado.ajustes.categoriaSalario = novo;
   return true;
 }
@@ -92,6 +94,7 @@ export function apagarCategoria(estado, nome) {
   estado.categorias = estado.categorias.filter((c) => c.nome !== nome);
   estado.regras = estado.regras.filter((r) => r.categoria !== nome);
   if (estado.metas?.limites) delete estado.metas.limites[nome];
+  if (estado.metas) tirarDasMetas(estado.metas, nome);
   const afetados = estado.lancamentos.filter((l) => l.categoria === nome);
   for (const l of afetados) { l.manual = false; l.categoria = OUTROS; }
   aplicarRegras(afetados, estado.regras);

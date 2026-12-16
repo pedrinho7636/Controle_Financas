@@ -1,6 +1,7 @@
 // Backup completo em JSON: lançamentos, regras, categorias e ajustes.
 
 import { normalizarAjustes } from './personalizar.js';
+import { normalizarMetas } from './metas.js';
 
 export const VERSAO_BACKUP = 1;
 
@@ -38,7 +39,14 @@ export function mesclarBackup(estado, b) {
     regras: [...novasRegras, ...estado.regras],
     categorias: [...estado.categorias, ...(b.categorias || []).filter((c) => !nomes.has(c.nome))],
     ajustes: normalizarAjustes({ ...estado.ajustes, ...(b.ajustes || {}) }),
-    metas: b.metas ? { ...estado.metas, ...b.metas, limites: { ...estado.metas.limites, ...(b.metas.limites || {}) } } : estado.metas,
+    metas: b.metas ? normalizarMetas({ ...estado.metas, ...b.metas, limites: { ...estado.metas.limites, ...(b.metas.limites || {}) }, personalizadas: juntarMetas(estado.metas.personalizadas, b.metas.personalizadas) }) : estado.metas,
     recusados: new Set([...estado.recusados, ...(b.recusados || [])]),
   };
+}
+
+// Metas próprias do backup entram; as com o mesmo id são substituídas.
+function juntarMetas(atuais = [], doBackup = []) {
+  const porId = new Map((atuais || []).map((m) => [m.id, m]));
+  for (const m of doBackup || []) porId.set(m.id, m);
+  return [...porId.values()];
 }

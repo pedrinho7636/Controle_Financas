@@ -129,3 +129,68 @@ describe('personalização', () => {
     expect(r.salario).toBe(1000);
   });
 });
+
+import { regraBate } from '../src/categorias.js';
+import { progressoMeta, situacaoMeta, normalizarMetas } from '../src/metas.js';
+
+describe('regras com opções', () => {
+  const pix = L('2026-01-02', -50, 'Maria Loja', 'Pix enviado');
+  it('procura só na descrição ou só no tipo', () => {
+    expect(regraBate(pix, { palavra: 'pix', categoria: 'X', campo: 'descricao' })).toBe(false);
+    expect(regraBate(pix, { palavra: 'pix', categoria: 'X', campo: 'tipo' })).toBe(true);
+    expect(regraBate(pix, { palavra: 'maria', categoria: 'X' })).toBe(true);
+  });
+  it('filtra por entrada/saída e por faixa de valor', () => {
+    expect(regraBate(pix, { palavra: 'maria', categoria: 'X', sentido: 'entrada' })).toBe(false);
+    expect(regraBate(pix, { palavra: 'maria', categoria: 'X', sentido: 'saida' })).toBe(true);
+    expect(regraBate(pix, { palavra: 'maria', categoria: 'X', min: 60 })).toBe(false);
+    expect(regraBate(pix, { palavra: 'maria', categoria: 'X', min: 10, max: 50 })).toBe(true);
+    expect(regraBate(pix, { palavra: 'maria', categoria: 'X', max: 40 })).toBe(false);
+  });
+  it('texto exato', () => {
+    expect(regraBate(pix, { palavra: 'maria', categoria: 'X', exata: true })).toBe(false);
+    expect(regraBate(pix, { palavra: 'MARIA LOJA', categoria: 'X', exata: true })).toBe(true);
+  });
+  it('a primeira que bater vence, mesmo com opções', () => {
+    const regras = [{ palavra: 'maria', categoria: 'Grande', min: 100 }, { palavra: 'maria', categoria: 'Pequena' }];
+    expect(categorizar(pix, regras)).toBe('Pequena');
+  });
+});
+
+describe('metas próprias', () => {
+  const cats = [{ nome: 'Comer fora', tipo: 'gasto' }, { nome: 'Beleza', tipo: 'gasto' }, { nome: 'Poupança', tipo: 'investimento' }, { nome: 'Extra', tipo: 'renda' }];
+  const lista = [
+    L('2026-01-02', -100, 'a', 'Pix', { categoria: 'Comer fora' }),
+    L('2026-01-03', -50, 'b', 'Pix', { categoria: 'Beleza' }),
+    L('2026-01-04', -999, 'c', 'Pix', { categoria: 'Comer fora', repasse: 'x' }),
+    L('2026-01-05', -300, 'd', 'Pix', { categoria: 'Poupança' }),
+    L('2026-01-06', 100, 'e', 'Pix', { categoria: 'Poupança' }),
+    L('2026-01-07', 80, 'f', 'Pix', { categoria: 'Extra' }),
+  ];
+  it('soma as categorias escolhidas e ignora repasses', () => {
+    const m = { tipo: 'maximo', categorias: ['Comer fora', 'Beleza'], valor: 200 };
+    const r = progressoMeta(m, lista, cats);
+    expect(r.atual).toBe(150);
+    expect(r.pct).toBe(75);
+    expect(situacaoMeta(m, r.pct, 70)).toBe('aviso');
+    expect(situacaoMeta(m, r.pct, 80)).toBe('ok');
+  });
+  it('investimento desconta resgate e renda conta entrada', () => {
+    expect(progressoMeta({ tipo: 'minimo', categorias: ['Poupança'], valor: 400 }, lista, cats).atual).toBe(200);
+    expect(progressoMeta({ tipo: 'minimo', categorias: ['Extra'], valor: 80 }, lista, cats).pct).toBe(100);
+  });
+  it('metas antigas ganham os campos novos', () => {
+    const m = normalizarMetas({ investir: 100, limites: { A: 1 } });
+    expect(m.personalizadas).toEqual([]);
+    expect(m.gastoTotal).toBe(0);
+    expect(m.limites).toEqual({ A: 1 });
+  });
+  it('renomear e apagar categoria atualizam as metas', () => {
+    const s = { categorias: [...cats.map((c) => ({ ...c })), { nome: 'Outros', tipo: 'gasto' }], regras: [], lancamentos: [], ajustes: normalizarAjustes({}),
+      metas: normalizarMetas({ personalizadas: [{ id: '1', nome: 'Lazer', tipo: 'maximo', categorias: ['Comer fora', 'Beleza'], valor: 10 }] }) };
+    renomearCategoria(s, 'Comer fora', 'Restaurantes');
+    expect(s.metas.personalizadas[0].categorias).toEqual(['Restaurantes', 'Beleza']);
+    apagarCategoria(s, 'Beleza');
+    expect(s.metas.personalizadas[0].categorias).toEqual(['Restaurantes']);
+  });
+});

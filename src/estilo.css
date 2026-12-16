@@ -33,7 +33,7 @@ p { margin: 0 0 10px; }
 .kpi span { display: block; font-size: 15px; color: var(--suave); }
 .kpi b { font-size: min(22px, calc(5.4vw / var(--zoom, 1))); letter-spacing: -.01em; white-space: nowrap; }
 .trilho { height: 12px; border-radius: 6px; background: var(--linha); overflow: hidden; margin: 8px 0 4px; }
-.trilho > div { height: 100%; background: var(--acento); border-radius: 6px; transition: width .3s; }
+.trilho > div { height: 100%; background: var(--barra, var(--acento)); border-radius: 6px; transition: width .3s; }
 .trilho.aviso > div { background: var(--alerta); } .trilho.estouro > div { background: var(--neg); }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; padding: 0 18px;
   border: 0; border-radius: 12px; background: var(--acento); color: var(--acento-texto); font-weight: 600; cursor: pointer; }
@@ -80,7 +80,7 @@ dialog h2 { margin-top: 0; }
 .regra { display: flex; gap: 8px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--linha); }
 .regra:last-child { border-bottom: 0; }
 .regra .meio { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.x { background: none; border: 0; color: var(--neg); font-size: 22px; width: 40px; height: 40px; cursor: pointer; }
+.x { flex: none; background: none; border: 0; color: var(--neg); font-size: 22px; width: 40px; height: 40px; cursor: pointer; }
 .opcoes { display: flex; gap: 6px; flex-wrap: wrap; }
 .opcoes label { flex: 1; min-width: 0; }
 .opcoes input { position: absolute; opacity: 0; pointer-events: none; }
@@ -96,8 +96,9 @@ dialog h2 { margin-top: 0; }
 .cores input:focus-visible + i { outline: 2px solid var(--acento); outline-offset: 3px; }
 .sub-titulo { font-size: 15px; color: var(--suave); margin: 14px 0 6px; font-weight: 600; }
 .sub-titulo:first-child { margin-top: 0; }
-.lapis { background: none; border: 0; color: var(--acento); font-size: 18px; width: 40px; height: 40px; cursor: pointer; }
-.regra .cat-tipo { width: auto; flex: none; min-height: 38px; padding: 4px 8px; font-size: 15px; }
-.regra.cat { flex-wrap: wrap; }
-.regra.cat .meio { flex: 1 1 7em; overflow-wrap: anywhere; }
-.acoes-cat { display: flex; gap: 4px; align-items: center; margin-left: auto; }
+.lapis { flex: none; background: none; border: 0; color: var(--acento); font-size: 18px; width: 40px; height: 40px; cursor: pointer; }
+.texto-regra { background: none; border: 0; padding: 0; text-align: left; cursor: pointer; color: inherit; font: inherit; }
+.texto-regra .det { display: block; font-size: 14px; color: var(--suave); }
+.seta { flex: none; background: none; border: 0; color: var(--acento); font-size: 20px; width: 34px; height: 40px; cursor: pointer; }
+.seta:disabled { color: var(--linha); cursor: default; }
+.lista-checks { max-height: 38vh; overflow: auto; border: 1px solid var(--linha); border-radius: 12px; padding: 0 12px; }
